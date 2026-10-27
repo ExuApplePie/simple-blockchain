@@ -6,10 +6,10 @@ import (
 )
 
 // printChain displays blocks from the tip back to the genesis block.
-func (cli *CLI) printChain() (err error) {
+func printChain(nodeID string) (err error) {
 	// Keep the database open for the complete iteration and close it even when
 	// printing or deserializing a block fails.
-	bc, err := OpenBlockchain()
+	bc, err := OpenBlockchain(nodeID)
 	if err != nil {
 		return fmt.Errorf("open blockchain for printing: %w", err)
 	}
@@ -51,8 +51,8 @@ func (cli *CLI) printChain() (err error) {
 
 // createBlockchain creates a blockchain and closes its database handle after
 // initialization.
-func (cli *CLI) createBlockchain(address string) (err error) {
-	bc, err := CreateBlockchain(address)
+func createBlockchain(address, nodeID string) (err error) {
+	bc, err := CreateBlockchain(address, nodeID)
 	if err != nil {
 		return fmt.Errorf("create blockchain for CLI: %w", err)
 	}
@@ -75,8 +75,8 @@ func (cli *CLI) createBlockchain(address string) (err error) {
 }
 
 // getBalance calculates and prints the spendable balance for address.
-func (cli *CLI) getBalance(address string) (err error) {
-	bc, err := OpenBlockchain()
+func getBalance(address, nodeID string) (err error) {
+	bc, err := OpenBlockchain(nodeID)
 	if err != nil {
 		return fmt.Errorf("open blockchain for balance: %w", err)
 	}
@@ -112,8 +112,14 @@ func (cli *CLI) getBalance(address string) (err error) {
 }
 
 // send creates and mines a signed transaction from one address to another.
-func (cli *CLI) send(from, to string, amount int) (err error) {
-	bc, err := OpenBlockchain()
+func send(from, to string, amount int, nodeID string, mineNow bool) (err error) {
+	if !ValidateAddress(from) {
+		return fmt.Errorf("Sender address not valid")
+	}
+	if !ValidateAddress(to) {
+		return fmt.Errorf("Receiver address not valid")
+	}
+	bc, err := OpenBlockchain(nodeID)
 	if err != nil {
 		return fmt.Errorf("open blockchain for send: %w", err)
 	}
@@ -133,23 +139,58 @@ func (cli *CLI) send(from, to string, amount int) (err error) {
 	if err != nil {
 		return fmt.Errorf("create transaction: %w", err)
 	}
-	cbTx, err := NewCoinbaseTX(from, "")
-	if err != nil {
-		return fmt.Errorf("create mining reward: %w", err)
-	}
-	txs := []*Transaction{cbTx, tx}
+	if mineNow {
+		cbTx, err := NewCoinbaseTX(from, "")
+		if err != nil {
+			return fmt.Errorf("create mining reward: %w", err)
+		}
+		txs := []*Transaction{cbTx, tx}
 
-	newBlock, err := bc.MineBlock(txs)
-	if err != nil {
-		return fmt.Errorf("mine block for send: %w", err)
+		newBlock, err := bc.MineBlock(txs)
+		if err != nil {
+			return fmt.Errorf("mine block for send: %w", err)
+		}
+		// TODO: Persist the block and update the UTXO set in the same BoltDB
+		// transaction so a successful block write cannot leave the UTXO set stale.
+		if err := UTXOSet.Update(newBlock); err != nil {
+			return fmt.Errorf("update UTXO set after send: %w", err)
+		}
+	} else {
+		sendTx(knownNodes[0], tx)
 	}
-	// TODO: Persist the block and update the UTXO set in the same BoltDB
-	// transaction so a successful block write cannot leave the UTXO set stale.
-	if err := UTXOSet.Update(newBlock); err != nil {
-		return fmt.Errorf("update UTXO set after send: %w", err)
-	}
+
 	fmt.Println("Success!")
 
+	return nil
+}
+
+func startNode(nodeID, minerAddress string) error {
+	fmt.Printf("Starting node %s\n", nodeID)
+	if len(minerAddress) > 0 {
+		if ValidateAddress(minerAddress) {
+			fmt.Println("Mining is on. Address to receive rewards: ", minerAddress)
+		} else {
+			return fmt.Errorf("Wrong miner address!")
+		}
+	}
+	return StartServer(nodeID, minerAddress)
+}
+
+func reindexUTXO(nodeID string) error {
+	bc, err := OpenBlockchain(nodeID)
+	if err != nil {
+		return err
+	}
+	UTXOSet := UTXOSet{bc}
+	if err := UTXOSet.Reindex(); err != nil {
+		return err
+	}
+
+	count, err := UTXOSet.CountTransactions()
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Done! There are %d transactions in the UTXO set.\n", count)
 	return nil
 }
 

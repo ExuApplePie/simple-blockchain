@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	dbFile              = "blockchain.db"
+	dbFile              = "blockchain_%s.db"
 	blocksBucket        = "blocks"
 	lastHashKey         = "l"
 	genesisCoinbaseData = "Exusiai loves apple pie"
@@ -45,7 +45,19 @@ func (bc *Blockchain) MineBlock(transactions []*Transaction) (*Block, error) {
 		}
 	}
 
-	newBlock, err := NewBlock(transactions, bc.tip)
+	var lastHeight int
+	err := bc.db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte(blocksBucket))
+		lastHash := b.Get([]byte(lastHashKey))
+		blockData := b.Get(lastHash)
+		block, err := DeserializeBlock(blockData)
+		if err != nil {
+			return err
+		}
+		lastHeight = block.Height
+		return nil
+	})
+	newBlock, err := NewBlock(transactions, bc.tip, lastHeight+1)
 	if err != nil {
 		return nil, fmt.Errorf("mine new block: %w", err)
 	}
@@ -74,4 +86,105 @@ func (bc *Blockchain) MineBlock(transactions []*Transaction) (*Block, error) {
 	bc.tip = newBlock.Hash
 
 	return newBlock, nil
+}
+
+func (bc *Blockchain) GetBestHeight() (int, error) {
+	var lastBlock Block
+
+	err := bc.db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte(blocksBucket))
+		lastHash := b.Get([]byte(lastHashKey))
+		blockData := b.Get(lastHash)
+		lastBlockPtr, err := DeserializeBlock(blockData)
+		if err != nil {
+			return err
+		}
+		lastBlock = *lastBlockPtr
+
+		return nil
+	})
+	if err != nil {
+		return -1, err
+	}
+
+	return lastBlock.Height, nil
+}
+
+func (bc *Blockchain) GetBlockHashes() ([][]byte, error) {
+	var blocks [][]byte
+	bci := bc.Iterator()
+
+	for {
+		block, err := bci.Next()
+		if err != nil {
+			return nil, err
+		}
+		blocks = append(blocks, block.Hash)
+
+		if len(block.PrevBlockHash) == 0 {
+			break
+		}
+	}
+
+	return blocks, nil
+}
+
+func (bc *Blockchain) AddBlock(block *Block) error {
+	err := bc.db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte(blocksBucket))
+		blockInDb := b.Get(block.Hash)
+
+		if blockInDb != nil {
+			return nil
+		}
+
+		blockData, err := block.Serialize()
+		if err != nil {
+			return err
+		}
+
+		if err := b.Put(block.Hash, blockData); err != nil {
+			return err
+		}
+		lastHash := b.Get([]byte(lastHashKey))
+		lastBlockData := b.Get(lastHash)
+		lastBlock, err := DeserializeBlock(lastBlockData)
+		if err != nil {
+			return err
+		}
+
+		if block.Height > lastBlock.Height {
+			if err = b.Put([]byte(lastHashKey), block.Hash); err != nil {
+				return err
+			}
+			bc.tip = block.Hash
+		}
+		return nil
+	})
+	return err
+}
+
+func (bc *Blockchain) GetBlock(blockHash []byte) (Block, error) {
+	var block Block
+
+	err := bc.db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte(blocksBucket))
+
+		blockData := b.Get(blockHash)
+		if blockData == nil {
+			return errors.New("Block not found.")
+		}
+
+		blockPointer, err := DeserializeBlock(blockData)
+		if err != nil {
+			return err
+		}
+		block = *blockPointer
+		return nil
+	})
+	if err != nil {
+		return block, err
+	}
+
+	return block, nil
 }

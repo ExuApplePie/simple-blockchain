@@ -29,7 +29,9 @@ func (cli *CLI) printUsage() {
 	fmt.Println("  getbalance -address ADDRESS - Get balance of ADDRESS")
 	fmt.Println("  listaddresses - Lists all addresses from the wallet file")
 	fmt.Println("  printchain - Print all the blocks of the blockchain")
-	fmt.Println("  send -from FROM -to TO -amount AMOUNT - Send AMOUNT of coins from FROM address to TO")
+	fmt.Println("  reindexutxo - Rebuilds the UTXO set")
+	fmt.Println("  send -from FROM -to TO -amount AMOUNT -mine - Send AMOUNT of coins from FROM address to TO. Mine on the same node, when -mine is set.")
+	fmt.Println("  startnode -miner ADDRESS - Start a node with ID specified in NODE_ID env. var. -miner enables mining")
 }
 
 // Run validates and dispatches the process command-line arguments.
@@ -39,16 +41,24 @@ func (cli *CLI) Run() error {
 		return fmt.Errorf("validate CLI arguments: %w", err)
 	}
 
+	nodeID := os.Getenv("NODE_ID")
+	if nodeID == "" {
+		return fmt.Errorf("NODE_ID env var is not set!")
+	}
+
 	createBlockchainCmd := flag.NewFlagSet("createblockchain", flag.ContinueOnError)
 	printChainCmd := flag.NewFlagSet("printchain", flag.ContinueOnError)
 	getBalanceCmd := flag.NewFlagSet("getbalance", flag.ContinueOnError)
 	sendCmd := flag.NewFlagSet("send", flag.ContinueOnError)
+	startNodeCmd := flag.NewFlagSet("startnode", flag.ContinueOnError)
 
 	createBlockchainAddress := createBlockchainCmd.String("address", "", "The address to send genesis block reward to")
 	getBalanceAddress := getBalanceCmd.String("address", "", "The address to check the balance of")
 	sendAmountSender := sendCmd.String("from", "", "sender address")
 	sendAmountReceiver := sendCmd.String("to", "", "recipient address")
 	sendAmountValue := sendCmd.Int("amount", 0, "amount to send")
+	sendMine := sendCmd.Bool("mine", false, "Mine immediately on the same node")
+	startNodeMiner := startNodeCmd.String("miner", "", "Enable mining mode and send reward to ADDRESS")
 
 	// Parse only the flag set for the selected command, then dispatch to the
 	// command implementation after validating command-specific requirements.
@@ -60,7 +70,7 @@ func (cli *CLI) Run() error {
 		if printChainCmd.NArg() != 0 {
 			return errors.New("printchain takes no arguments")
 		}
-		return cli.printChain()
+		return printChain(nodeID)
 	case "createblockchain":
 		if err := createBlockchainCmd.Parse(os.Args[2:]); err != nil {
 			return fmt.Errorf("parse createblockchain arguments: %w", err)
@@ -72,7 +82,7 @@ func (cli *CLI) Run() error {
 			createBlockchainCmd.Usage()
 			return fmt.Errorf("address cannot be empty")
 		}
-		return cli.createBlockchain(*createBlockchainAddress)
+		return createBlockchain(*createBlockchainAddress, nodeID)
 	case "getbalance":
 		if err := getBalanceCmd.Parse(os.Args[2:]); err != nil {
 			return fmt.Errorf("parse getbalance arguments: %w", err)
@@ -84,7 +94,7 @@ func (cli *CLI) Run() error {
 			getBalanceCmd.Usage()
 			return fmt.Errorf("address cannot be empty")
 		}
-		return cli.getBalance(*getBalanceAddress)
+		return getBalance(*getBalanceAddress, nodeID)
 	case "send":
 		if err := sendCmd.Parse(os.Args[2:]); err != nil {
 			return fmt.Errorf("parse send arguments: %w", err)
@@ -108,7 +118,7 @@ func (cli *CLI) Run() error {
 			sendCmd.Usage()
 			return fmt.Errorf("value to send must be greater than 0")
 		}
-		return cli.send(*sendAmountSender, *sendAmountReceiver, *sendAmountValue)
+		return send(*sendAmountSender, *sendAmountReceiver, *sendAmountValue, nodeID, *sendMine)
 	case "createwallet":
 		if len(os.Args[2:]) != 0 {
 			return errors.New("createwallet takes no arguments")
@@ -119,6 +129,26 @@ func (cli *CLI) Run() error {
 			return errors.New("listaddresses takes no arguments")
 		}
 		return listAddresses()
+	case "reindexutxo":
+		if len(os.Args[2:]) != 0 {
+			return errors.New("reindexutxo takes no arguments")
+		}
+		return reindexUTXO(nodeID)
+	case "startnode":
+		if err := startNodeCmd.Parse(os.Args[2:]); err != nil {
+			return fmt.Errorf("parse startnode arguments: %w", err)
+		}
+		minerFlagPassed := false
+		startNodeCmd.Visit(func(parsedFlag *flag.Flag) {
+			if parsedFlag.Name == "miner" {
+				minerFlagPassed = true
+			}
+		})
+		if minerFlagPassed && *startNodeMiner == "" {
+			startNodeCmd.Usage()
+			return fmt.Errorf("miner address cannot be empty when -miner is provided")
+		}
+		return startNode(nodeID, *startNodeMiner)
 	default:
 		cli.printUsage()
 		return fmt.Errorf("unknown command: %s", os.Args[1])

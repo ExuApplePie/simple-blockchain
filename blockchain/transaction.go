@@ -51,3 +51,7 @@ func DeserializeOutputs(data []byte, output *TXOutputs) error {
 func (tx *Transaction) IsCoinbase() bool {
 	return len(tx.Vin) == 1 && len(tx.Vin[0].Txid) == 0 && tx.Vin[0].Vout == -1
 }
+
+func DeserializeTransaction(data []byte, receiver *Transaction) error {
+	return json.Unmarshal(data, receiver)
+}

@@ -10,10 +10,11 @@ import (
 
 // CreateBlockchain creates a new blockchain database with a genesis block
 // assigning the initial reward to address.
-func CreateBlockchain(address string) (*Blockchain, error) {
+func CreateBlockchain(address, nodeID string) (*Blockchain, error) {
 	var tip []byte
 	// BoltDB takes an exclusive file lock while open, which prevents another
 	// process from creating or modifying the same blockchain concurrently.
+	dbFile := fmt.Sprintf(dbFile, nodeID)
 	db, err := bolt.Open(dbFile, 0o600, nil)
 	if err != nil {
 		return nil, fmt.Errorf("open blockchain database %q: %w", dbFile, err)
@@ -62,8 +63,9 @@ func CreateBlockchain(address string) (*Blockchain, error) {
 
 // OpenBlockchain opens an existing blockchain database and loads its latest
 // block hash.
-func OpenBlockchain() (*Blockchain, error) {
+func OpenBlockchain(nodeID string) (*Blockchain, error) {
 	var tip []byte
+	dbFile := fmt.Sprintf(dbFile, nodeID)
 	db, err := bolt.Open(dbFile, 0o600, nil)
 	if err != nil {
 		return nil, fmt.Errorf("open blockchain database %q: %w", dbFile, err)

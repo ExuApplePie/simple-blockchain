@@ -77,8 +77,8 @@ func PubKeyHashFromAddress(address string) ([]byte, error) {
 		return nil, fmt.Errorf("invalid address length: got %d bytes, want %d", len(decoded), expectedLen)
 	}
 
-	if decoded[0] != version {
-		return nil, fmt.Errorf("invalid address version: got %d, want %d", decoded[0], version)
+	if decoded[0] != versionByte {
+		return nil, fmt.Errorf("invalid address version: got %d, want %d", decoded[0], versionByte)
 	}
 
 	// Separate the checksum from the versioned payload, then recompute and

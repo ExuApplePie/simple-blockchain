@@ -1,6 +1,7 @@
 package blockchain
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -12,7 +13,7 @@ import (
 
 const (
 	addressChecksumLen      = 4
-	version            byte = 0x01
+	versionByte        byte = 0x01
 	addressVersionLen       = 1
 )
 
@@ -76,11 +77,21 @@ func (w Wallet) GetAddress() string {
 	// are readable while still allowing malformed addresses to be rejected.
 	pubKeyHash := w.GetPubKeyHash()
 
-	versionedPayload := append([]byte{version}, pubKeyHash...)
+	versionedPayload := append([]byte{versionByte}, pubKeyHash...)
 	checksum := checksum(versionedPayload)
 
 	fullPayload := append(versionedPayload, checksum...)
 	address := base58.Encode(fullPayload)
 
 	return address
+}
+
+func ValidateAddress(address string) bool {
+	pubKeyHash := base58.Decode(address)
+	actualChecksum := pubKeyHash[len(pubKeyHash)-addressChecksumLen:]
+	version := pubKeyHash[0]
+	pubKeyHash = pubKeyHash[1 : len(pubKeyHash)-addressChecksumLen]
+	targetChecksum := checksum(append([]byte{version}, pubKeyHash...))
+
+	return bytes.Equal(actualChecksum, targetChecksum)
 }

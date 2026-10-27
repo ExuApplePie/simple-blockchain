@@ -14,13 +14,14 @@ type Block struct {
 	PrevBlockHash []byte
 	Hash          []byte
 	Nonce         int
+	Height        int
 }
 
 // NewBlock creates and mines a block that follows prevBlockHash.
-func NewBlock(transactions []*Transaction, prevBlockHash []byte) (*Block, error) {
+func NewBlock(transactions []*Transaction, prevBlockHash []byte, height int) (*Block, error) {
 	// Start with the block contents, then let proof-of-work fill in the nonce
 	// and hash that make this block computationally valid.
-	block := &Block{time.Now().Unix(), transactions, prevBlockHash, []byte{}, 0}
+	block := &Block{time.Now().Unix(), transactions, prevBlockHash, []byte{}, 0, height}
 	pow := NewProofOfWork(block)
 	result, err := pow.Run()
 	if err != nil {
@@ -35,7 +36,7 @@ func NewBlock(transactions []*Transaction, prevBlockHash []byte) (*Block, error)
 
 // NewGenesisBlock creates the first block in a blockchain.
 func NewGenesisBlock(coinbase *Transaction) (*Block, error) {
-	return NewBlock([]*Transaction{coinbase}, []byte{})
+	return NewBlock([]*Transaction{coinbase}, []byte{}, 0)
 }
 
 // Serialize encodes the block as JSON for database storage.

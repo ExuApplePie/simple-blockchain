@@ -168,6 +168,26 @@ func (u UTXOSet) Update(block *Block) error {
 	return nil
 }
 
+func (u UTXOSet) CountTransactions() (int, error) {
+	db := u.Blockchain.db
+	counter := 0
+
+	err := db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte(utxoBucket))
+		c := b.Cursor()
+
+		for k, _ := c.First(); k != nil; k, _ = c.Next() {
+			counter++
+		}
+		return nil
+	})
+	if err != nil {
+		return -1, err
+	}
+
+	return counter, nil
+}
+
 // deserializeUTXOOutputs decodes one transaction's stored UTXO entry.
 func deserializeUTXOOutputs(txID, data []byte) (TXOutputs, error) {
 	var outs TXOutputs

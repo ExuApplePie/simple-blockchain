@@ -34,4 +34,5 @@ go.work.sum
 blockchain.db
 wallets.dat
 *.md
+*.db
 graphify-out/

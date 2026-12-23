@@ -10,9 +10,11 @@ type TXOutput struct {
 	PubKeyHash []byte
 }
 
-// TXOutputs collects transaction outputs for a single transaction ID.
+// TXOutputs collects the unspent outputs of a single transaction, keyed by each
+// output's index in that transaction. Inputs refer to outputs by this index, so
+// it must not change when sibling outputs are spent.
 type TXOutputs struct {
-	Outputs []TXOutput
+	Outputs map[int]TXOutput
 }
 
 // TXInput references an output from an earlier transaction and proves ownership

@@ -84,7 +84,10 @@ func (bc *Blockchain) FindUTXO() (map[string]TXOutputs, error) {
 				}
 
 				outs := UTXO[txID]
-				outs.Outputs = append(outs.Outputs, out)
+				if outs.Outputs == nil {
+					outs.Outputs = make(map[int]TXOutput)
+				}
+				outs.Outputs[outIdx] = out
 				UTXO[txID] = outs
 			}
 

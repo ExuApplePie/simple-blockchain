@@ -180,6 +180,8 @@ Both are created in the directory where you run the program.
 | `wallets.dat` | Wallet keys, **unencrypted**, shared by all nodes run from that directory |
 | `blockchain_<NODE_ID>.db` | Blocks and UTXO set for one node |
 
+If a database from an earlier version reports `run reindexutxo to rebuild the UTXO set`, run `./simple-blockchain reindexutxo` once.
+
 ## Testing
 
 ```bash
@@ -188,7 +190,6 @@ go test ./...
 
 ## Known limitations
 
-- **Some valid sends fail.** After one output of a transaction has been spent, spending a later output from the same transaction can fail with `Invalid Transaction`, because the UTXO set does not keep original output indexes. `reindexutxo` does not fix this.
 - **Incomplete validation.** Verification does not check that inputs are still unspent or that output totals do not exceed input totals, so double spends are not rejected.
 - **Untrusted peers are accepted.** Blocks received from other nodes are not validated, and network traffic is neither authenticated nor encrypted.
 - **Malformed addresses** can crash `send` and `startnode -miner` instead of returning an error.

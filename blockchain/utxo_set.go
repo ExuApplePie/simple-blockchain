@@ -192,7 +192,7 @@ func (u UTXOSet) CountTransactions() (int, error) {
 func deserializeUTXOOutputs(txID, data []byte) (TXOutputs, error) {
 	var outs TXOutputs
 	if err := DeserializeOutputs(data, &outs); err != nil {
-		return TXOutputs{}, fmt.Errorf("deserialize UTXOs for transaction %x: %w", txID, err)
+		return TXOutputs{}, fmt.Errorf("deserialize UTXOs for transaction %x (run reindexutxo to rebuild the UTXO set): %w", txID, err)
 	}
 	return outs, nil
 }
@@ -218,21 +218,16 @@ func removeSpentOutput(bucket *bolt.Bucket, input TXInput) error {
 		return fmt.Errorf("load spent outputs for input %x:%d: %w", input.Txid, input.Vout, err)
 	}
 
-	remaining := TXOutputs{}
-	for outIdx, out := range outs.Outputs {
-		if outIdx != input.Vout {
-			remaining.Outputs = append(remaining.Outputs, out)
-		}
-	}
+	delete(outs.Outputs, input.Vout)
 
-	if len(remaining.Outputs) == 0 {
+	if len(outs.Outputs) == 0 {
 		if err := bucket.Delete(input.Txid); err != nil {
 			return fmt.Errorf("delete exhausted UTXOs for transaction %x: %w", input.Txid, err)
 		}
 		return nil
 	}
 
-	data, err := remaining.Serialize()
+	data, err := outs.Serialize()
 	if err != nil {
 		return fmt.Errorf("serialize remaining UTXOs for transaction %x: %w", input.Txid, err)
 	}
@@ -244,7 +239,10 @@ func removeSpentOutput(bucket *bolt.Bucket, input TXInput) error {
 
 // addTransactionOutputs stores all outputs created by tx as one UTXO entry.
 func addTransactionOutputs(bucket *bolt.Bucket, tx *Transaction) error {
-	outputs := TXOutputs{Outputs: tx.Vout}
+	outputs := TXOutputs{Outputs: make(map[int]TXOutput, len(tx.Vout))}
+	for outIdx, out := range tx.Vout {
+		outputs.Outputs[outIdx] = out
+	}
 	data, err := outputs.Serialize()
 	if err != nil {
 		return fmt.Errorf("serialize new UTXOs for transaction %x: %w", tx.ID, err)
